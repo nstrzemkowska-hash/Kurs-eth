@@ -14,7 +14,7 @@ const K = { candles: 'eth.candles.v1', ev: 'eth.events.v1', set: 'eth.settings.v
 const S = {
   candles: (store.get(K.candles, [])).map(([t, o, h, l, c]) => ({ t, o, h, l, c })),
   hourly: [], ticker: null, pln: null, a: null, bt: null, range: 365, source: '',
-  settings: Object.assign({ ntfy: 'eth-eaf8651563', venue: 'revx', aSwing: true, aSig: true, aCyc: true, aEv: true, aMove: true, hEth: '0', hUsd: '1000' }, store.get(K.set, {})),
+  settings: Object.assign({ ntfy: 'eth-eaf8651563', mine: null, venue: 'revx', aSwing: true, aSig: true, aCyc: true, aEv: true, aMove: true, hEth: '0', hUsd: '1000' }, store.get(K.set, {})),
 };
 
 const allEvents = () => [...macroEvents(), ...store.get(K.ev, []).map(e => ({ ...e, impact: 2, kind: 'Własne', desc: 'Twoje wydarzenie.', own: true }))]
@@ -90,19 +90,33 @@ function render() {
 }
 
 function renderSwing() {
-  const w = S.sw, a = S.a, v = venue(S.settings.venue), b = S.swbt;
-  const p = a.price, lvl = w.inPos ? w.sellBelow : w.buyAbove, near = Math.abs(p / lvl - 1) <= 0.01;
+  const w = S.sw, a = S.a, v = venue(S.settings.venue), b = S.swbt, mine = S.settings.mine;
+  const p = a.price, near = l => Math.abs(p / l - 1) <= 0.01;
   const since = w.since ? new Date(w.since + DAY).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' }) : '';
+  let head, tone, text;
+  if (w.inPos && mine !== false) {
+    head = 'Trzymaj ETH'; tone = 'buy';
+    text = `Trend wzrostowy od ${esc(since)} (strategia weszła po ok. ${esc(usd(w.entry))}, teraz ${esc(pct(p / w.entry - 1))}). Dopóki kurs rośnie, trzymasz. Próg ochronny co dzień idzie w górę za średnią z 20 dni. Sprzedajesz dopiero, gdy dzień zamknie się pod nim.`;
+  } else if (w.inPos) {
+    head = 'Trend trwa, możesz wrócić'; tone = 'buy';
+    text = `Nie masz ETH, a strategia jest w rynku od ${esc(since)} (weszła po ok. ${esc(usd(w.entry))}, teraz ${esc(pct(p / w.entry - 1))}). Sygnału kupna nie będzie, dopóki trend trwa. Możesz dołączyć teraz po ok. ${esc(usd(p))}: wtedy Twoim zabezpieczeniem jest próg ochronny poniżej. Albo czekaj: jeśli trend się odwróci, dam znać, i dopiero potem przyjdzie nowy sygnał kupna.`;
+  } else if (mine === true) {
+    head = 'Sprzedaj ETH'; tone = 'sell';
+    text = `Strategia wyszła z rynku ${esc(since)}, a Ty nadal masz ETH. Zgodnie z zasadą sprzedaj i czekaj z gotówką, aż dzienne zamknięcie przebije próg kupna.`;
+  } else {
+    head = 'Czekaj na sygnał kupna'; tone = 'hold';
+    text = `Trend spadkowy od ${esc(since)}. Czekaj z gotówką, aż dzienne zamknięcie przebije próg kupna. Dam znać powiadomieniem.`;
+  }
+  const btn = (val, label) => `<button type="button" data-mine="${val}" class="${mine === val ? 'on' : ''}">${label}</button>`;
   $('swing').innerHTML = `<p class="muted">Krótki termin: kilka do kilkunastu dni</p>
-    <h2 class="${w.inPos ? 'buy' : 'sell'}">${w.inPos ? 'Trzymaj ETH' : 'Poza rynkiem'}</h2>
-    <p>${w.inPos ? `Sygnał kupna od ${esc(since)} (wejście ok. ${esc(usd(w.entry))}, teraz ${esc(pct(p / w.entry - 1))}). Dopóki kurs rośnie, trzymasz. Próg ochronny co dzień podąża w górę za średnią z 20 dni. Sprzedajesz dopiero, gdy trend się odwróci, co ogranicza stratę lub zabezpiecza zysk.`
-      : `Sygnał sprzedaży od ${esc(since)}. Czekaj z gotówką, aż dzienne zamknięcie przebije próg kupna.`}</p>
-    <div class="lv"><div class="${!w.inPos && near ? 'hit' : ''}"><b>${esc(usd(w.buyAbove))}</b><span>kup, gdy dzień zamknie się powyżej</span></div>
-    <div class="${w.inPos && near ? 'hit' : ''}"><b>${esc(usd(w.sellBelow))}</b><span>${w.inPos ? 'próg ochronny: sprzedaj, jeśli dzień zamknie się poniżej (rośnie razem z kursem)' : 'sprzedaj, gdy dzień zamknie się poniżej'}</span></div></div>
+    <div class="seg" role="group" aria-label="Czy masz teraz ETH">${btn(true, 'Mam ETH')}${btn(false, 'Nie mam ETH')}</div>
+    <h2 class="${tone}">${head}</h2>
+    <p>${text}</p>
+    <div class="lv"><div class="${!w.inPos && near(w.buyAbove) ? 'hit' : ''}"><b>${esc(usd(w.buyAbove))}</b><span>${w.inPos ? 'próg kupna (teraz kurs jest nad nim, trend trwa)' : 'kup, gdy dzień zamknie się powyżej'}</span></div>
+    <div class="${w.inPos && near(w.sellBelow) ? 'hit' : ''}"><b>${esc(usd(w.sellBelow))}</b><span>${w.inPos ? 'próg ochronny: sprzedaj, jeśli dzień zamknie się poniżej (rośnie razem z kursem)' : 'poziom wyjścia z rynku'}</span></div></div>
     <p class="muted">Dzień na giełdzie zamyka się o 1:00 w nocy czasu polskiego. Liczy się cena zamknięcia, nie chwilowy skok w ciągu dnia. Koszt: ${esc(v.name)}, ok. ${(v.fee * 100).toFixed(2).replace('.', ',')}% za transakcję.</p>
     ${b ? `<p class="alloc">Na historii od 2018: ${esc(pct(b.cagr, 0))} rocznie (kup i trzymaj: ${esc(pct(b.hodlCagr, 0))}).</p>` : ''}`;
 }
-
 function renderSwingBt() {
   const b = S.swbt, v = venue(S.settings.venue);
   $('venueNote').textContent = `${v.note}. Razem ok. ${(v.fee * 100).toFixed(2).replace('.', ',')}% za każde kupno i każdą sprzedaż.`;
@@ -227,7 +241,7 @@ async function checkAlerts() {
   const a = S.a, prev = store.get(K.prev, {});
   const sent = store.get(K.sent, {});
   const st = S.settings;
-  const list = [...swingAlerts(S.sw, a.price, venue(st.venue).fee, prev.swIn), ...alertsFor(a, Date.now(), prev)].filter(x =>
+  const list = [...swingAlerts(S.sw, a.price, venue(st.venue).fee, prev.swIn, st.mine), ...alertsFor(a, Date.now(), prev)].filter(x =>
     !sent[x.key] && (x.key.startsWith('sw') ? st.aSwing : x.key.startsWith('sig') ? st.aSig : /^(trough|peak)/.test(x.key) ? st.aCyc : x.key.startsWith('ev') ? st.aEv : st.aMove));
   store.set(K.prev, { label: a.label, score: a.score, swIn: S.sw.inPos });
   if (!prev.label) return; // pierwsze uruchomienie: tylko zapamiętaj stan
@@ -279,6 +293,11 @@ for (const id of ['hEth', 'hUsd', 'ntfyTopic']) {
   $(id).value = S.settings[key];
   $(id).addEventListener('input', () => { S.settings[key] = $(id).value.trim(); saveSet(); if (S.a && id !== 'ntfyTopic') renderPortfolio(); });
 }
+$('swing').addEventListener('click', e => {
+  const b = e.target.closest('[data-mine]');
+  if (!b) return;
+  S.settings.mine = b.dataset.mine === 'true'; saveSet(); renderSwing();
+});
 $('venue').innerHTML = VENUES.map(v => `<option value="${v.key}">${esc(v.name)}</option>`).join('');
 $('venue').value = S.settings.venue;
 $('venue').addEventListener('change', () => { S.settings.venue = $('venue').value; saveSet(); if (S.a) compute(); });

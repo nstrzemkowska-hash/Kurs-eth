@@ -20,7 +20,10 @@ const a = analyze(candles, macroEvents(), Date.now());
 a.change24 = tk?.change24 ?? null;
 const fee = venue(process.env.VENUE || 'revx').fee;
 const sw = swingState(candles, fee);
-const list = [...swingAlerts(sw, a.price, fee, state.prev?.swIn), ...alertsFor(a, Date.now(), state.prev || {})].filter(x => !state.sent[x.key]);
+// Czy użytkowniczka ma teraz ETH (alerts/position.json: {"mam_eth": true|false}); brak pliku = komunikaty dla obu przypadków.
+const pos = JSON.parse(await readFile(new URL('./position.json', import.meta.url), 'utf8').catch(() => '{}'));
+const mine = typeof pos.mam_eth === 'boolean' ? pos.mam_eth : null;
+const list = [...swingAlerts(sw, a.price, fee, state.prev?.swIn, mine), ...alertsFor(a, Date.now(), state.prev || {})].filter(x => !state.sent[x.key]);
 console.log(`${source}: ${usd(a.price)}, sygnał ${a.label} (${a.score}), krótki termin: ${sw.inPos ? 'w ETH' : 'poza rynkiem'} (kup > ${usd(sw.buyAbove)}, sprzedaj < ${usd(sw.sellBelow)}), alertów: ${list.length}`);
 
 // Raz w tygodniu (poniedziałek rano) krótkie podsumowanie.

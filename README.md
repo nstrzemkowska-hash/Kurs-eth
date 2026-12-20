@@ -27,3 +27,7 @@ Potem otwórz adres na telefonie i wybierz „Dodaj do ekranu początkowego” (
 ## Ważne
 To narzędzie statystyczne, nie porada inwestycyjna. Cykle z przeszłości nie muszą się powtórzyć,
 a test historyczny nie gwarantuje przyszłych wyników.
+
+## Czy masz teraz ETH
+W aplikacji przełącz „Mam ETH / Nie mam ETH” na ekranie Sygnał. Automat w tle czyta to samo z pliku
+`alerts/position.json` (`{ "mam_eth": false }`): zmień tam `false` na `true` po zakupie (GitHub → plik → ołówek → Commit).

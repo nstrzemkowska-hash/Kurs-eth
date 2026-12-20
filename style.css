@@ -117,3 +117,6 @@ select,input[type=number],input:not([type]),input[type=datetime-local]{display:b
 .yr{display:grid;grid-template-columns:3em minmax(0,1fr) minmax(0,1fr);gap:4px 8px;align-items:center;font-size:13px;margin:12px 0}
 .yr i{display:block;height:14px;background:var(--buy)}.yr i.n{background:var(--sell)}.yr i.h{opacity:.45}
 .yr .hd{color:var(--mut)}
+.seg{display:flex;gap:4px;margin:8px 0 14px;padding:4px;background:var(--card);border-radius:10px}
+.seg button{flex:1;min-height:44px;border:0;border-radius:8px;background:transparent;font-weight:600;cursor:pointer;color:var(--mut)}
+.seg button.on{background:var(--ink);color:var(--bg)}

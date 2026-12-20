@@ -462,17 +462,26 @@ export function swingBacktest(candles, fee = 0.0009, start = 1000) {
 }
 
 // Ostrzeżenia krótkoterminowe: nowy sygnał po zamknięciu dnia i zbliżanie się ceny do progu w ciągu dnia.
-export function swingAlerts(sw, price, fee, prevIn) {
-  const out = [], d = new Date(sw.lastT).toISOString().slice(0, 10);
-  if (prevIn != null && prevIn !== sw.inPos) out.push(sw.inPos
-    ? { key: `swb-${d}`, prio: 5, tags: 'green_circle', title: 'Krótki termin: KUP ETH',
-        body: `Zamknięcie dnia ${usd(sw.lastClose)} przebiło próg trendu. Kup po otwarciu (koszt transakcji ok. ${(fee * 100).toFixed(2).replace('.', ',')}%). Trzymaj, dopóki trend trwa. Próg ochronny (dziś ${usd(sw.sellBelow)}) będzie rósł razem z kursem.` }
-    : { key: `sws-${d}`, prio: 5, tags: 'red_circle', title: 'Krótki termin: SPRZEDAJ ETH',
-        body: `Zamknięcie dnia ${usd(sw.lastClose)} spadło pod próg trendu. Sprzedaj i czekaj na kolejny sygnał kupna (powyżej ${usd(sw.buyAbove)}).` });
+// mine: true = użytkowniczka ma ETH, false = nie ma, null = nie wiadomo (komunikat dla obu przypadków).
+export function swingAlerts(sw, price, fee, prevIn, mine = null) {
+  const out = [], d = new Date(sw.lastT).toISOString().slice(0, 10), cost = (fee * 100).toFixed(2).replace('.', ',') + '%';
+  if (prevIn != null && prevIn !== sw.inPos) {
+    if (sw.inPos) out.push(mine === true
+      ? { key: `swb-${d}`, prio: 3, tags: 'green_circle', title: 'Krótki termin: trend wzrostowy potwierdzony',
+          body: `Masz ETH, więc trzymaj. Próg ochronny dziś ${usd(sw.sellBelow)}, będzie rósł razem z kursem.` }
+      : { key: `swb-${d}`, prio: 5, tags: 'green_circle', title: 'Krótki termin: KUP ETH',
+          body: `Zamknięcie dnia ${usd(sw.lastClose)} przebiło próg trendu. Kup po otwarciu (koszt ok. ${cost}). Potem trzymaj, dopóki trend trwa. Próg ochronny dziś ${usd(sw.sellBelow)}, będzie rósł razem z kursem.` });
+    else out.push(mine === false
+      ? { key: `sws-${d}`, prio: 3, tags: 'hourglass', title: 'Krótki termin: trend się odwrócił',
+          body: `Strategia też wyszła z rynku (zamknięcie ${usd(sw.lastClose)}). Nie masz ETH, więc nic nie rób. Teraz czekamy na sygnał kupna powyżej ok. ${usd(sw.buyAbove)}.` }
+      : { key: `sws-${d}`, prio: 5, tags: 'red_circle', title: 'Krótki termin: SPRZEDAJ ETH',
+          body: `Zamknięcie dnia ${usd(sw.lastClose)} spadło pod próg ochronny. Sprzedaj i czekaj na kolejny sygnał kupna (powyżej ok. ${usd(sw.buyAbove)}).` });
+  }
+  // Ostrzeżenie o progu tylko, gdy dotyczy tego, co masz: próg ochronny, gdy masz ETH; próg kupna, gdy nie masz.
   const lvl = sw.inPos ? sw.sellBelow : sw.buyAbove;
-  const dist = price / lvl - 1;
-  if (Math.abs(dist) <= 0.01) out.push({ key: `swn-${d}-${sw.inPos ? 's' : 'b'}`, prio: 3, tags: 'eyes',
-    title: `Cena blisko progu ${sw.inPos ? 'sprzedaży' : 'kupna'}`,
-    body: `ETH ${usd(price)}, próg ${usd(lvl)}. Jeśli dzień (o 1:00 w nocy) zamknie się ${sw.inPos ? 'poniżej' : 'powyżej'}, będzie sygnał ${sw.inPos ? 'sprzedaży' : 'kupna'}.` });
+  const relevant = sw.inPos ? mine !== false : mine !== true;
+  if (relevant && Math.abs(price / lvl - 1) <= 0.01) out.push({ key: `swn-${d}-${sw.inPos ? 's' : 'b'}`, prio: 3, tags: 'eyes',
+    title: `Cena blisko progu ${sw.inPos ? 'ochronnego' : 'kupna'}`,
+    body: `ETH ${usd(price)}, próg ${usd(lvl)}. Jeśli dzień (o 1:00 w nocy) zamknie się ${sw.inPos ? 'poniżej, będzie sygnał sprzedaży' : 'powyżej, będzie sygnał kupna'}.` });
   return out;
 }
