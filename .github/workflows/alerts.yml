@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: '*/30 * * * *'
   workflow_dispatch:
+    inputs:
+      test:
+        description: 'Wyślij powiadomienie testowe'
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency: alerts
@@ -16,8 +21,10 @@ jobs:
           node-version: 22
       - run: node alerts/check.mjs
         env:
+          ALERT_TEST: ${{ inputs.test }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC || 'eth-eaf8651563' }}
       - name: Zapisz stan
+        if: always()
         run: |
           git config user.name "eth-alerts"
           git config user.email "eth-alerts@users.noreply.github.com"

@@ -8,6 +8,7 @@ import { macroEvents } from '../events.js';
 
 const topic = process.env.NTFY_TOPIC;
 const dry = process.argv.includes('--dry');
+const test = process.argv.includes('--test') || process.env.ALERT_TEST === 'true';
 const statePath = new URL('./state.json', import.meta.url);
 const state = JSON.parse(await readFile(statePath, 'utf8').catch(() => '{}'));
 state.sent ??= {};
@@ -29,12 +30,15 @@ if (now.getUTCDay() === 1 && now.getUTCHours() === 7 && !state.sent[weekKey]) {
     body: `Cena ${usd(a.price)}, wynik ${a.score}, cel ${Math.round(a.targetAlloc * 100)}% w ETH. Faza: ${a.phase.phase}. W tym tygodniu: ${ev}.` });
 }
 
+if (test) list.push({ key: 'test-' + Date.now(), prio: 3, tags: 'white_check_mark', title: 'Test powiadomień ETH',
+  body: `Działa! Cena ${usd(a.price)}, sugestia: ${a.label}. Tu będą przychodzić ostrzeżenia.` });
+
 for (const x of list) {
   console.log('→', x.title, '|', x.body);
   if (!dry && topic) {
     const r = await fetch('https://ntfy.sh/', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ topic, title: x.title, message: x.body, priority: x.prio, tags: [x.tags] }) });
-    if (!r.ok) { console.error('ntfy', r.status, await r.text()); continue; }
+    if (!r.ok) { console.error('ntfy', r.status, await r.text()); process.exitCode = 1; continue; }
   }
   state.sent[x.key] = Date.now();
 }
