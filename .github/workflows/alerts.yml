@@ -1,0 +1,25 @@
+name: Ostrzeżenia ETH
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: alerts
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node alerts/check.mjs
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      - name: Zapisz stan
+        run: |
+          git config user.name "eth-alerts"
+          git config user.email "eth-alerts@users.noreply.github.com"
+          git add alerts/state.json
+          git diff --cached --quiet || (git commit -m "stan ostrzeżeń" && git push)

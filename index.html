@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kurs ETH</title>
+<meta name="claude:search" content="Aplikacja na telefon śledząca bieżący kurs Ethereum, z analizą cykli halvingowych, cykli krótkich i sezonowości. Pokazuje sygnał kupna lub sprzedaży, kalendarz publikacji danych makro z USA i wysyła powiadomienia. Wygląda jak raport z dużym czerwonym wykresem ceny.">
+<meta name="theme-color" content="#ff4a1c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kurs ETH">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Sofia+Sans+Condensed:wght@600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <b class="mark">ETH</b>
+  <span id="status" class="status">Ładowanie danych…</span>
+  <button id="refresh" class="icon" aria-label="Odśwież">↻</button>
+</header>
+
+<main>
+<section id="sygnal" class="view">
+  <div class="hero">
+    <div class="price">
+      <h1 id="price">—</h1>
+      <p><span id="chg" class="chg"></span> <span id="pln" class="muted"></span></p>
+    </div>
+    <svg id="chart" role="img" aria-label="Wykres kursu ETH"></svg>
+    <div id="tip" class="tip" hidden></div>
+    <div class="ranges" role="group" aria-label="Zakres wykresu">
+      <button data-r="7">7 dni</button><button data-r="30">Miesiąc</button><button data-r="365" class="on">Rok</button><button data-r="0">Całość</button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div id="warn"></div>
+    <div class="signal">
+      <p class="muted">Sugestia na dziś</p>
+      <h2 id="label">—</h2>
+      <div class="gauge"><i id="needle"></i><span>sprzedaj</span><span>trzymaj</span><span>kupuj</span></div>
+      <p id="alloc" class="alloc"></p>
+      <ul id="comps" class="comps"></ul>
+    </div>
+    <div class="figs" id="figs"></div>
+    <p class="fine">To sygnał statystyczny, nie porada inwestycyjna. Cykle z przeszłości nie muszą się powtórzyć.</p>
+  </div>
+</section>
+
+<section id="cykle" class="view" hidden>
+  <div class="wrap">
+    <h2 class="sec">Cykl 4-letni</h2>
+    <p id="phaseText"></p>
+    <div id="timeline" class="timeline"></div>
+    <div class="scroll"><table class="tbl" id="cycTable"></table></div>
+    <h2 class="sec">Cykle krótkie</h2>
+    <p class="muted">Analiza widmowa ostatnich 18 miesięcy kursu (po usunięciu trendu) szuka powtarzalnych fal.</p>
+    <div id="short"></div>
+    <h2 class="sec">Sezonowość</h2>
+    <p class="muted">Średnia zmiana kursu w danym miesiącu, od 2017 roku.</p>
+    <div id="season" class="bars"></div>
+  </div>
+</section>
+
+<section id="kalendarz" class="view" hidden>
+  <div class="wrap">
+    <h2 class="sec">Ważne dane z rynku</h2>
+    <p class="muted">Publikacje z USA, które najmocniej ruszają kursem. Godziny w czasie polskim.</p>
+    <ul id="events" class="events"></ul>
+    <form id="evForm" class="card">
+      <h3>Dodaj własne wydarzenie</h3>
+      <label>Nazwa <input id="evName" required placeholder="np. aktualizacja sieci Ethereum"></label>
+      <label>Data i godzina <input id="evWhen" type="datetime-local" required></label>
+      <button class="btn">Dodaj</button>
+    </form>
+    <p class="fine" id="evSources"></p>
+  </div>
+</section>
+
+<section id="portfel" class="view" hidden>
+  <div class="wrap">
+    <h2 class="sec">Twój portfel</h2>
+    <div class="grid2">
+      <label>Masz ETH <input id="hEth" type="number" inputmode="decimal" step="any" min="0" value="0"></label>
+      <label>Masz gotówki (USD) <input id="hUsd" type="number" inputmode="decimal" step="any" min="0" value="1000"></label>
+    </div>
+    <div id="advice" class="advice"></div>
+    <h2 class="sec">Procent składany: test na historii</h2>
+    <p class="muted">Strategia trzyma od 0 do 100% kapitału w ETH zależnie od sygnału i reinwestuje cały zysk. Prowizja 0,1% za transakcję.</p>
+    <div id="bt"></div>
+  </div>
+</section>
+
+<section id="alerty" class="view" hidden>
+  <div class="wrap">
+    <h2 class="sec">Powiadomienia</h2>
+    <div class="card">
+      <h3>Na tym telefonie</h3>
+      <p>Działają, gdy aplikacja jest otwarta lub działa w tle. Na iPhonie najpierw dodaj ją do ekranu początkowego.</p>
+      <button id="notifBtn" class="btn">Włącz powiadomienia</button>
+      <p id="notifState" class="muted"></p>
+    </div>
+    <div class="card">
+      <h3>Zawsze, także przy zamkniętej aplikacji</h3>
+      <p>Zainstaluj darmową aplikację <a href="https://ntfy.sh" rel="noopener">ntfy</a> i zasubskrybuj w niej swój temat. Ostrzeżenia wysyła automat sprawdzający kurs co 30 minut.</p>
+      <label>Temat ntfy <input id="ntfyTopic" placeholder="np. eth-natalia-7k2p" autocomplete="off"></label>
+      <button id="ntfyTest" class="btn ghost">Wyślij test</button>
+      <p id="ntfyState" class="muted"></p>
+    </div>
+    <div class="card">
+      <h3>O czym ostrzegać</h3>
+      <label class="chk"><input type="checkbox" id="aSig" checked> Zmiana sugestii kupna lub sprzedaży</label>
+      <label class="chk"><input type="checkbox" id="aCyc" checked> Zbliżający się cykliczny dołek lub szczyt</label>
+      <label class="chk"><input type="checkbox" id="aEv" checked> Ważne dane makro (dzień i 2 godziny przed)</label>
+      <label class="chk"><input type="checkbox" id="aMove" checked> Ruch kursu o 7% lub więcej w ciągu doby</label>
+    </div>
+    <h3>Ostatnie ostrzeżenia</h3>
+    <ul id="log" class="log"></ul>
+  </div>
+</section>
+</main>
+
+<nav class="tabs">
+  <a href="#sygnal" class="on">Sygnał</a>
+  <a href="#cykle">Cykle</a>
+  <a href="#kalendarz">Kalendarz</a>
+  <a href="#portfel">Portfel</a>
+  <a href="#alerty">Alerty</a>
+</nav>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
