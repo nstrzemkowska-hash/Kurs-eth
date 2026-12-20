@@ -7,7 +7,8 @@ Aplikacja na telefon (PWA: instaluje się z przeglądarki na ekranie początkowy
 - **Cykl 4-letni**: wyznacza szczyty i dna poprzednich cykli halvingowych z danych i pokazuje, w której fazie jesteśmy.
 - **Fale krótkie**: analiza widmowa ostatnich 18 miesięcy znajduje powtarzalne fale (np. 127 i 178 dni) i przewiduje najbliższy dołek i szczyt.
 - **Sezonowość**: średnia zmiana kursu w każdym miesiącu.
-- **Sugestia** od „Sprzedawaj” do „Kupuj” (wynik od -100 do +100) i docelowy udział ETH w portfelu (0 do 100%).
+- **Krótki termin** (kilka do kilkunastu dni): sygnał trendowy z progami kupna i sprzedaży, test z opłatami Revolut (Revolut X i plany aplikacji).
+- **Sugestia długoterminowa** od „Sprzedawaj” do „Kupuj” (wynik od -100 do +100) i docelowy udział ETH w portfelu (0 do 100%).
 - **Portfel**: wpisujesz, ile masz ETH i gotówki, aplikacja mówi, ile kupić lub sprzedać.
 - **Procent składany**: test strategii na historii (reinwestycja całego zysku) w porównaniu z „kup i trzymaj” i zakupami co miesiąc.
 - **Kalendarz** decyzji Fed, inflacji CPI i raportów z rynku pracy USA na 2027 (z federalreserve.gov i bls.gov) plus własne wydarzenia.

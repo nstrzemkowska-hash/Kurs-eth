@@ -1,4 +1,4 @@
-import { analyze, backtest, alertsFor, pct, usd, plTime, sma, HALVINGS, DAY, LABELS } from './analysis.js';
+import { analyze, backtest, alertsFor, pct, usd, plTime, sma, HALVINGS, DAY, LABELS, VENUES, venue, swingState, swingBacktest, swingAlerts } from './analysis.js';
 import { fetchDaily, fetchHourly, fetchTicker, fetchUsdPln } from './data.js';
 import { macroEvents, SOURCES } from './events.js';
 
@@ -14,7 +14,7 @@ const K = { candles: 'eth.candles.v1', ev: 'eth.events.v1', set: 'eth.settings.v
 const S = {
   candles: (store.get(K.candles, [])).map(([t, o, h, l, c]) => ({ t, o, h, l, c })),
   hourly: [], ticker: null, pln: null, a: null, bt: null, range: 365, source: '',
-  settings: Object.assign({ ntfy: 'eth-eaf8651563', aSig: true, aCyc: true, aEv: true, aMove: true, hEth: '0', hUsd: '1000' }, store.get(K.set, {})),
+  settings: Object.assign({ ntfy: 'eth-eaf8651563', venue: 'revx', aSwing: true, aSig: true, aCyc: true, aEv: true, aMove: true, hEth: '0', hUsd: '1000' }, store.get(K.set, {})),
 };
 
 const allEvents = () => [...macroEvents(), ...store.get(K.ev, []).map(e => ({ ...e, impact: 2, kind: 'Własne', desc: 'Twoje wydarzenie.', own: true }))]
@@ -51,6 +51,9 @@ function compute() {
   S.a = analyze(S.candles, allEvents(), Date.now());
   S.a.change24 = S.ticker?.change24 ?? null;
   if (!S.bt || S.bt.to < S.candles.at(-1).t - DAY) S.bt = backtest(S.candles);
+  const fee = venue(S.settings.venue).fee;
+  S.sw = swingState(S.candles, fee);
+  if (!S.swbt || S.swbt.fee !== fee || S.swbt.n !== S.candles.length) S.swbt = Object.assign(swingBacktest(S.candles, fee), { n: S.candles.length });
   render();
   checkAlerts();
 }
@@ -81,8 +84,42 @@ function render() {
   const s = a.short;
   if (s && s.strength > 0.25 && Math.min(s.toPeak, s.toTrough) <= 3) warn.push(`<div class="warn"><b>${s.toTrough <= 3 ? 'Możliwy cykliczny dołek' : 'Możliwy cykliczny szczyt'}</b>Cykl ${s.period}-dniowy: ${s.toTrough <= 3 ? `dołek za ok. ${s.toTrough} dni, potem zwykle wzrost.` : `szczyt za ok. ${s.toPeak} dni, potem zwykle spadek.`}</div>`);
   $('warn').innerHTML = warn.join('');
+  renderSwing();
   drawChart();
-  renderCycles(); renderEvents(); renderPortfolio(); renderLog();
+  renderCycles(); renderEvents(); renderPortfolio(); renderSwingBt(); renderLog();
+}
+
+function renderSwing() {
+  const w = S.sw, a = S.a, v = venue(S.settings.venue), b = S.swbt;
+  const p = a.price, lvl = w.inPos ? w.sellBelow : w.buyAbove, near = Math.abs(p / lvl - 1) <= 0.01;
+  const since = w.since ? new Date(w.since + DAY).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' }) : '';
+  $('swing').innerHTML = `<p class="muted">Krótki termin: kilka do kilkunastu dni</p>
+    <h2 class="${w.inPos ? 'buy' : 'sell'}">${w.inPos ? 'Trzymaj ETH' : 'Poza rynkiem'}</h2>
+    <p>${w.inPos ? `Sygnał kupna od ${esc(since)} (wejście ok. ${esc(usd(w.entry))}, teraz ${esc(pct(p / w.entry - 1))}). Trend wzrostowy trwa, dopóki dzienne zamknięcie jest nad progiem sprzedaży.`
+      : `Sygnał sprzedaży od ${esc(since)}. Czekaj z gotówką, aż dzienne zamknięcie przebije próg kupna.`}</p>
+    <div class="lv"><div class="${!w.inPos && near ? 'hit' : ''}"><b>${esc(usd(w.buyAbove))}</b><span>kup, gdy dzień zamknie się powyżej</span></div>
+    <div class="${w.inPos && near ? 'hit' : ''}"><b>${esc(usd(w.sellBelow))}</b><span>sprzedaj, gdy dzień zamknie się poniżej</span></div></div>
+    <p class="muted">Dzień na giełdzie zamyka się o 1:00 w nocy czasu polskiego. Liczy się cena zamknięcia, nie chwilowy skok w ciągu dnia. Koszt: ${esc(v.name)}, ok. ${(v.fee * 100).toFixed(2).replace('.', ',')}% za transakcję.</p>
+    ${b ? `<p class="alloc">Na historii od 2018: ${esc(pct(b.cagr, 0))} rocznie (kup i trzymaj: ${esc(pct(b.hodlCagr, 0))}).</p>` : ''}`;
+}
+
+function renderSwingBt() {
+  const b = S.swbt, v = venue(S.settings.venue);
+  $('venueNote').textContent = `${v.note}. Razem ok. ${(v.fee * 100).toFixed(2).replace('.', ',')}% za każde kupno i każdą sprzedaż.`;
+  if (!b) return;
+  const mx = Math.max(...b.perYear.map(y => Math.max(Math.abs(y.s), Math.abs(y.h)))) || 1;
+  const bar = (x, h) => `<i class="${x < 0 ? 'n' : ''} ${h ? 'h' : ''}" style="width:${Math.max(1, (Math.abs(x) / mx) * 100)}%"></i>`;
+  const rs = VENUES.map(x => [x, swingBacktest(S.candles, x.fee)]), top = Math.max(...rs.map(r => r[1].final));
+  const others = rs.map(([x, r]) => `<div><b>${esc(x.name.replace('Aplikacja Revolut, ', 'Revolut '))}</b><span><i style="width:${(r.final / top) * 100}%"></i>${esc(usd(r.final))}, rocznie ${esc(pct(r.cagr, 0))}</span></div>`);
+  $('swbt').innerHTML = `<p>Zasada: kupujesz, gdy dzienne zamknięcie jest ${Math.round(b.band * 100)}% nad średnią z ${S.sw.n} dni, sprzedajesz, gdy ${Math.round(b.band * 100)}% pod nią. Cały zysk wraca do gry, więc działa procent składany.</p>
+    <div class="figs"><div><b>${esc(usd(b.final))}</b><span>z ${esc(usd(b.start))} od ${esc(fmtD(b.from))}</span></div>
+    <div><b>${esc(pct(b.cagr, 0))}</b><span>rocznie (kup i trzymaj ${esc(pct(b.hodlCagr, 0))})</span></div>
+    <div><b>${b.trades}</b><span>transakcji, średnio ${Math.round(b.avgDays)} dni każda</span></div>
+    <div><b>${Math.round(b.winRate * 100)}%</b><span>zyskownych: średnio ${esc(pct(b.avgWin, 0))}, stratne ${esc(pct(b.avgLoss, 0))}</span></div></div>
+    <p class="muted">Większość transakcji kończy się małą stratą, a cały wynik robi kilka dużych wzrostów. Strategia najbardziej pomaga w bessie: wychodzi z rynku, zanim spadki się pogłębią. W spokojnych latach wzrostu bywa słabsza niż trzymanie.</p>
+    <div class="yr"><span class="hd">Rok</span><span class="hd">strategia</span><span class="hd">kup i trzymaj</span>${b.perYear.map(y => `<span>${y.y}</span><span>${bar(y.s)}${esc(pct(y.s, 0))}</span><span>${bar(y.h, 1)}${esc(pct(y.h, 0))}</span>`).join('')}</div>
+    <h3>Ten sam test przy różnych opłatach</h3><div class="cmp">${others.join('')}</div>
+    <p class="muted">Ostatnie transakcje: ${b.lastTrades.map(t => `${esc(fmtD(t.in))}, ${t.days} dni, ${esc(pct(t.ret, 1))}`).join('; ')}.</p>`;
 }
 
 function drawChart() {
@@ -190,9 +227,9 @@ async function checkAlerts() {
   const a = S.a, prev = store.get(K.prev, {});
   const sent = store.get(K.sent, {});
   const st = S.settings;
-  const list = alertsFor(a, Date.now(), prev).filter(x =>
-    !sent[x.key] && (x.key.startsWith('sig') ? st.aSig : /^(trough|peak)/.test(x.key) ? st.aCyc : x.key.startsWith('ev') ? st.aEv : st.aMove));
-  store.set(K.prev, { label: a.label, score: a.score });
+  const list = [...swingAlerts(S.sw, a.price, venue(st.venue).fee, prev.swIn), ...alertsFor(a, Date.now(), prev)].filter(x =>
+    !sent[x.key] && (x.key.startsWith('sw') ? st.aSwing : x.key.startsWith('sig') ? st.aSig : /^(trough|peak)/.test(x.key) ? st.aCyc : x.key.startsWith('ev') ? st.aEv : st.aMove));
+  store.set(K.prev, { label: a.label, score: a.score, swIn: S.sw.inPos });
   if (!prev.label) return; // pierwsze uruchomienie: tylko zapamiętaj stan
   for (const x of list) {
     sent[x.key] = Date.now();
@@ -242,7 +279,10 @@ for (const id of ['hEth', 'hUsd', 'ntfyTopic']) {
   $(id).value = S.settings[key];
   $(id).addEventListener('input', () => { S.settings[key] = $(id).value.trim(); saveSet(); if (S.a && id !== 'ntfyTopic') renderPortfolio(); });
 }
-for (const id of ['aSig', 'aCyc', 'aEv', 'aMove']) {
+$('venue').innerHTML = VENUES.map(v => `<option value="${v.key}">${esc(v.name)}</option>`).join('');
+$('venue').value = S.settings.venue;
+$('venue').addEventListener('change', () => { S.settings.venue = $('venue').value; saveSet(); if (S.a) compute(); });
+for (const id of ['aSwing', 'aSig', 'aCyc', 'aEv', 'aMove']) {
   $(id).checked = S.settings[id];
   $(id).addEventListener('change', () => { S.settings[id] = $(id).checked; saveSet(); });
 }

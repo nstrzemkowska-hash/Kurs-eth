@@ -385,3 +385,94 @@ export function alertsFor(a, now = Date.now(), prev = {}) {
 const dateKey = t => new Date(t).toISOString().slice(0, 10);
 export const usd = x => '$' + x.toLocaleString('pl-PL', { maximumFractionDigits: x < 100 ? 2 : 0 });
 export const plTime = t => new Date(t).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+// ---------- Krótki termin (kilka do kilkunastu dni) ----------
+
+// Koszt jednej transakcji (prowizja + spread) w zależności od miejsca zakupu.
+// Źródło: tabela opłat Revolut (revolut.com/pl-PL/legal/exchangingcryptocurrenciespersonalfees), grudzień 2026.
+// Spread w aplikacji Revolut to według firmy zwykle 0–3%; przyjmujemy ostrożnie 0,5%.
+export const VENUES = [
+  { key: 'revx', name: 'Revolut X (giełda)', fee: 0.0009, note: '0% dla zleceń z limitem, 0,09% dla zleceń natychmiastowych, bez spreadu' },
+  { key: 'ultra', name: 'Aplikacja Revolut, plan Ultra', fee: 0.0049 + 0.005, note: '0,49% prowizji + ok. 0,5% spreadu' },
+  { key: 'premium', name: 'Aplikacja Revolut, Premium / Metal', fee: 0.0099 + 0.005, note: '0,99% prowizji + ok. 0,5% spreadu' },
+  { key: 'standard', name: 'Aplikacja Revolut, Standard / Plus', fee: 0.0149 + 0.005, note: '1,49% prowizji (min. ok. 1 £) + ok. 0,5% spreadu, a powyżej limitu miesięcznego dodatkowo 0,5–1%' },
+];
+export const venue = key => VENUES.find(v => v.key === key) || VENUES[0];
+
+// Strategia trendowa: wejście, gdy dzienne zamknięcie jest o `band` ponad średnią z `n` dni,
+// wyjście, gdy spada o `band` pod nią. Transakcja po otwarciu następnego dnia.
+export const SWING = { n: 20, band: 0.02 };
+export const swingBand = fee => (fee <= 0.005 ? 0.02 : 0.03); // przy drogich transakcjach mniej sygnałów
+
+// Stan strategii na podstawie zamkniętych świec (bez bieżącego, niezakończonego dnia).
+export function swingState(candles, fee = 0.0009, now = Date.now()) {
+  const n = SWING.n, band = swingBand(fee);
+  const done = candles.filter(c => c.t + DAY <= now);
+  const closes = done.map(c => c.c), m = sma(closes, n);
+  let inPos = false, since = null, entry = null;
+  for (let i = n; i < done.length; i++) {
+    if (!inPos && closes[i] > m[i] * (1 + band)) { inPos = true; since = done[i].t; entry = closes[i]; }
+    else if (inPos && closes[i] < m[i] * (1 - band)) { inPos = false; since = done[i].t; entry = null; }
+  }
+  // Średnia na jutro: ostatnie n-1 zamknięć + dzisiejsze zamknięcie (nieznane), więc próg liczymy dokładnie:
+  // zamknięcie x przekracza (sum + x)/n*(1+band)  <=>  x > sum*(1+band)/(n-(1+band))
+  const sum = closes.slice(-(n - 1)).reduce((a, b) => a + b, 0);
+  const buyAbove = (sum * (1 + band)) / (n - (1 + band));
+  const sellBelow = (sum * (1 - band)) / (n - (1 - band));
+  const last = done.at(-1);
+  return { inPos, since, entry, buyAbove, sellBelow, band, n, lastClose: last.c, lastT: last.t, ma: m.at(-1),
+    days: since ? Math.round((last.t - since) / DAY) + 1 : null };
+}
+
+export function swingBacktest(candles, fee = 0.0009, start = 1000) {
+  const n = SWING.n, band = swingBand(fee);
+  const c = candles.map(x => x.c), o = candles.map(x => x.o), m = sma(c, n);
+  const i0 = 200;
+  let cash = start, eth = 0, pend = null, inAt = 0, entryPx = 0;
+  const trades = [], years = new Map();
+  let peak = start, mdd = 0;
+  for (let i = i0; i < candles.length; i++) {
+    if (pend) {
+      const px = o[i];
+      if (pend === 'b') { eth = (cash * (1 - fee)) / px; cash = 0; inAt = i; entryPx = px; }
+      else { cash = eth * px * (1 - fee); trades.push({ in: candles[inAt].t, out: candles[i].t, ret: (px / entryPx) * (1 - fee) ** 2 - 1, days: i - inAt }); eth = 0; }
+      pend = null;
+    }
+    if (!eth && c[i] > m[i] * (1 + band)) pend = 'b';
+    else if (eth && c[i] < m[i] * (1 - band)) pend = 's';
+    const v = cash + eth * c[i];
+    peak = Math.max(peak, v); mdd = Math.min(mdd, v / peak - 1);
+    const y = new Date(candles[i].t).getUTCFullYear();
+    if (!years.has(y)) years.set(y, { y, v0: v, p0: c[i] });
+    Object.assign(years.get(y), { v1: v, p1: c[i] });
+  }
+  const final = cash + eth * c.at(-1), yrs = (candles.at(-1).t - candles[i0].t) / (365.25 * DAY);
+  const hodl = (start / c[i0]) * c.at(-1);
+  const wins = trades.filter(t => t.ret > 0);
+  return {
+    fee, band, from: candles[i0].t, years: yrs, start, final, cagr: (final / start) ** (1 / yrs) - 1, mdd,
+    hodl, hodlCagr: (hodl / start) ** (1 / yrs) - 1,
+    trades: trades.length, winRate: wins.length / Math.max(1, trades.length),
+    avgDays: trades.reduce((s, t) => s + t.days, 0) / Math.max(1, trades.length),
+    avgWin: wins.length ? wins.reduce((s, t) => s + t.ret, 0) / wins.length : 0,
+    avgLoss: trades.length > wins.length ? trades.filter(t => t.ret <= 0).reduce((s, t) => s + t.ret, 0) / (trades.length - wins.length) : 0,
+    lastTrades: trades.slice(-6).reverse(),
+    perYear: [...years.values()].map(y => ({ y: y.y, s: y.v1 / y.v0 - 1, h: y.p1 / y.p0 - 1 })),
+  };
+}
+
+// Ostrzeżenia krótkoterminowe: nowy sygnał po zamknięciu dnia i zbliżanie się ceny do progu w ciągu dnia.
+export function swingAlerts(sw, price, fee, prevIn) {
+  const out = [], d = new Date(sw.lastT).toISOString().slice(0, 10);
+  if (prevIn != null && prevIn !== sw.inPos) out.push(sw.inPos
+    ? { key: `swb-${d}`, prio: 5, tags: 'green_circle', title: 'Krótki termin: KUP ETH',
+        body: `Zamknięcie dnia ${usd(sw.lastClose)} przebiło próg trendu. Kup po otwarciu (koszt transakcji ok. ${(fee * 100).toFixed(2).replace('.', ',')}%). Sprzedaż, gdy zamknięcie spadnie pod ${usd(sw.sellBelow)}.` }
+    : { key: `sws-${d}`, prio: 5, tags: 'red_circle', title: 'Krótki termin: SPRZEDAJ ETH',
+        body: `Zamknięcie dnia ${usd(sw.lastClose)} spadło pod próg trendu. Sprzedaj i czekaj na kolejny sygnał kupna (powyżej ${usd(sw.buyAbove)}).` });
+  const lvl = sw.inPos ? sw.sellBelow : sw.buyAbove;
+  const dist = price / lvl - 1;
+  if (Math.abs(dist) <= 0.01) out.push({ key: `swn-${d}-${sw.inPos ? 's' : 'b'}`, prio: 3, tags: 'eyes',
+    title: `Cena blisko progu ${sw.inPos ? 'sprzedaży' : 'kupna'}`,
+    body: `ETH ${usd(price)}, próg ${usd(lvl)}. Jeśli dzień (o 1:00 w nocy) zamknie się ${sw.inPos ? 'poniżej' : 'powyżej'}, będzie sygnał ${sw.inPos ? 'sprzedaży' : 'kupna'}.` });
+  return out;
+}

@@ -1,5 +1,5 @@
 // Service worker: działanie offline (pliki aplikacji z pamięci) i obsługa kliknięcia w powiadomienie.
-const CACHE = 'eth-app-v1';
+const CACHE = 'eth-app-v2';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'analysis.js', 'data.js', 'events.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
