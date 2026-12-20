@@ -466,7 +466,7 @@ export function swingAlerts(sw, price, fee, prevIn) {
   const out = [], d = new Date(sw.lastT).toISOString().slice(0, 10);
   if (prevIn != null && prevIn !== sw.inPos) out.push(sw.inPos
     ? { key: `swb-${d}`, prio: 5, tags: 'green_circle', title: 'Krótki termin: KUP ETH',
-        body: `Zamknięcie dnia ${usd(sw.lastClose)} przebiło próg trendu. Kup po otwarciu (koszt transakcji ok. ${(fee * 100).toFixed(2).replace('.', ',')}%). Sprzedaż, gdy zamknięcie spadnie pod ${usd(sw.sellBelow)}.` }
+        body: `Zamknięcie dnia ${usd(sw.lastClose)} przebiło próg trendu. Kup po otwarciu (koszt transakcji ok. ${(fee * 100).toFixed(2).replace('.', ',')}%). Trzymaj, dopóki trend trwa. Próg ochronny (dziś ${usd(sw.sellBelow)}) będzie rósł razem z kursem.` }
     : { key: `sws-${d}`, prio: 5, tags: 'red_circle', title: 'Krótki termin: SPRZEDAJ ETH',
         body: `Zamknięcie dnia ${usd(sw.lastClose)} spadło pod próg trendu. Sprzedaj i czekaj na kolejny sygnał kupna (powyżej ${usd(sw.buyAbove)}).` });
   const lvl = sw.inPos ? sw.sellBelow : sw.buyAbove;

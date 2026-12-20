@@ -95,10 +95,10 @@ function renderSwing() {
   const since = w.since ? new Date(w.since + DAY).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' }) : '';
   $('swing').innerHTML = `<p class="muted">Krótki termin: kilka do kilkunastu dni</p>
     <h2 class="${w.inPos ? 'buy' : 'sell'}">${w.inPos ? 'Trzymaj ETH' : 'Poza rynkiem'}</h2>
-    <p>${w.inPos ? `Sygnał kupna od ${esc(since)} (wejście ok. ${esc(usd(w.entry))}, teraz ${esc(pct(p / w.entry - 1))}). Trend wzrostowy trwa, dopóki dzienne zamknięcie jest nad progiem sprzedaży.`
+    <p>${w.inPos ? `Sygnał kupna od ${esc(since)} (wejście ok. ${esc(usd(w.entry))}, teraz ${esc(pct(p / w.entry - 1))}). Dopóki kurs rośnie, trzymasz. Próg ochronny co dzień podąża w górę za średnią z 20 dni. Sprzedajesz dopiero, gdy trend się odwróci, co ogranicza stratę lub zabezpiecza zysk.`
       : `Sygnał sprzedaży od ${esc(since)}. Czekaj z gotówką, aż dzienne zamknięcie przebije próg kupna.`}</p>
     <div class="lv"><div class="${!w.inPos && near ? 'hit' : ''}"><b>${esc(usd(w.buyAbove))}</b><span>kup, gdy dzień zamknie się powyżej</span></div>
-    <div class="${w.inPos && near ? 'hit' : ''}"><b>${esc(usd(w.sellBelow))}</b><span>sprzedaj, gdy dzień zamknie się poniżej</span></div></div>
+    <div class="${w.inPos && near ? 'hit' : ''}"><b>${esc(usd(w.sellBelow))}</b><span>${w.inPos ? 'próg ochronny: sprzedaj, jeśli dzień zamknie się poniżej (rośnie razem z kursem)' : 'sprzedaj, gdy dzień zamknie się poniżej'}</span></div></div>
     <p class="muted">Dzień na giełdzie zamyka się o 1:00 w nocy czasu polskiego. Liczy się cena zamknięcia, nie chwilowy skok w ciągu dnia. Koszt: ${esc(v.name)}, ok. ${(v.fee * 100).toFixed(2).replace('.', ',')}% za transakcję.</p>
     ${b ? `<p class="alloc">Na historii od 2018: ${esc(pct(b.cagr, 0))} rocznie (kup i trzymaj: ${esc(pct(b.hodlCagr, 0))}).</p>` : ''}`;
 }
