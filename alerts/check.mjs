@@ -39,5 +39,5 @@ for (const x of list) {
   state.sent[x.key] = Date.now();
 }
 for (const k in state.sent) if (Date.now() - state.sent[k] > 60 * 864e5) delete state.sent[k];
-state.prev = { label: a.label, score: a.score, price: a.price, at: Date.now() };
+state.prev = { label: a.label }; // tylko etykieta, by nie zapisywać stanu co 30 min
 if (!dry) await writeFile(statePath, JSON.stringify(state, null, 1) + '\n');
