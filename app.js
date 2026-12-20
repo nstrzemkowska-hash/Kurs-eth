@@ -14,7 +14,7 @@ const K = { candles: 'eth.candles.v1', ev: 'eth.events.v1', set: 'eth.settings.v
 const S = {
   candles: (store.get(K.candles, [])).map(([t, o, h, l, c]) => ({ t, o, h, l, c })),
   hourly: [], ticker: null, pln: null, a: null, bt: null, range: 365, source: '',
-  settings: Object.assign({ ntfy: '', aSig: true, aCyc: true, aEv: true, aMove: true, hEth: '0', hUsd: '1000' }, store.get(K.set, {})),
+  settings: Object.assign({ ntfy: 'eth-eaf8651563', aSig: true, aCyc: true, aEv: true, aMove: true, hEth: '0', hUsd: '1000' }, store.get(K.set, {})),
 };
 
 const allEvents = () => [...macroEvents(), ...store.get(K.ev, []).map(e => ({ ...e, impact: 2, kind: 'Własne', desc: 'Twoje wydarzenie.', own: true }))]

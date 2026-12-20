@@ -18,8 +18,8 @@ Pliki trzeba umieścić pod adresem https (np. GitHub Pages lub Netlify Drop: pr
 Potem otwórz adres na telefonie i wybierz „Dodaj do ekranu początkowego” (iPhone: Safari → Udostępnij; Android: Chrome → menu).
 
 ## Powiadomienia przy zamkniętej aplikacji
-1. Zainstaluj aplikację **ntfy** (Android / iPhone) i zasubskrybuj temat trudny do zgadnięcia, np. `eth-` + losowe znaki.
-2. W repozytorium GitHub z tymi plikami dodaj sekret `NTFY_TOPIC` z tą nazwą (Settings → Secrets and variables → Actions).
+1. Zainstaluj aplikację **ntfy** (Android / iPhone) i zasubskrybuj temat `eth-eaf8651563`.
+2. Żeby zmienić temat, dodaj w repozytorium sekret `NTFY_TOPIC` (Settings → Secrets and variables → Actions) i wpisz go też w zakładce Alerty.
 3. Workflow `.github/workflows/alerts.yml` uruchamia `alerts/check.mjs` co 30 minut i wysyła nowe ostrzeżenia.
    Test lokalny: `node alerts/check.mjs --dry`.
 
