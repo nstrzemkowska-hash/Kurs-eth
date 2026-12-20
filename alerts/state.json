@@ -3,6 +3,7 @@
   "test-1797768506083": 1797768506228
  },
  "prev": {
-  "label": "Kupuj"
+  "label": "Kupuj",
+  "swIn": true
  }
 }
