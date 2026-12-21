@@ -89,34 +89,88 @@ function render() {
   renderCycles(); renderEvents(); renderPortfolio(); renderSwingBt(); renderLog();
 }
 
+// Krótki kierunek ruchu: 24 h, 3 dni i trend 20-dniowy, żeby było widać chwilowe spadki w trendzie.
+function momentum() {
+  const p = S.a.price, done = S.candles.filter(c => c.t + DAY <= Date.now());
+  const ch24 = S.ticker?.change24 ?? (p / done.at(-1).c - 1);
+  const ch3 = p / done.at(-3).c - 1;
+  const top = Math.max(...done.slice(-7).map(c => c.c), p);
+  const fromTop = p / top - 1;
+  let dn = 0; for (let i = done.length - 1; i > 0 && done[i].c < done[i - 1].c; i--) dn++;
+  const falling = ch24 < -0.01 || (ch3 < -0.01 && fromTop < -0.03);
+  const rising = ch24 > 0.01 && ch3 > 0;
+  return { ch24, ch3, top, fromTop, dn: dn + (p < done.at(-1).c ? 1 : 0), falling, rising };
+}
+
 function renderSwing() {
-  const w = S.sw, a = S.a, v = venue(S.settings.venue), b = S.swbt, mine = S.settings.mine;
+  const w = S.sw, a = S.a, v = venue(S.settings.venue), b = S.swbt, mine = S.settings.mine, m = momentum();
   const p = a.price, near = l => Math.abs(p / l - 1) <= 0.01;
   const since = w.since ? new Date(w.since + DAY).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' }) : '';
+  const toSell = p / w.sellBelow - 1, toBuy = w.buyAbove / p - 1;
+  const dip = `Od ${m.dn > 1 ? m.dn + ' dni' : 'wczoraj'} kurs spada: ${esc(pct(m.fromTop))} od szczytu ${esc(usd(m.top))}.`;
   let head, tone, text;
   if (w.inPos && mine !== false) {
-    head = 'Trzymaj ETH'; tone = 'buy';
-    text = `Trend wzrostowy od ${esc(since)} (strategia weszła po ok. ${esc(usd(w.entry))}, teraz ${esc(pct(p / w.entry - 1))}). Dopóki kurs rośnie, trzymasz. Próg ochronny co dzień idzie w górę za średnią z 20 dni. Sprzedajesz dopiero, gdy dzień zamknie się pod nim.`;
+    if (m.falling) { head = 'Trzymaj, ale uważaj'; tone = 'hold';
+      text = `${dip} Trend 20-dniowy jest jednak nadal wzrostowy. Strategia celowo przeczekuje krótkie spadki. Sprzedajesz dopiero, gdy dzień zamknie się poniżej progu ochronnego ${esc(usd(w.sellBelow))}, czyli ${esc(pct(-toSell))} niżej.`; }
+    else { head = 'Trzymaj ETH'; tone = 'buy';
+      text = `Trend wzrostowy od ${esc(since)}. Dopóki trwa, trzymasz. Próg ochronny ${esc(usd(w.sellBelow))} (${esc(pct(-toSell))} niżej) co dzień idzie w górę za kursem.`; }
   } else if (w.inPos) {
-    head = 'Trend trwa, możesz wrócić'; tone = 'buy';
-    text = `Nie masz ETH, a strategia jest w rynku od ${esc(since)} (weszła po ok. ${esc(usd(w.entry))}, teraz ${esc(pct(p / w.entry - 1))}). Sygnału kupna nie będzie, dopóki trend trwa. Możesz dołączyć teraz po ok. ${esc(usd(p))}: wtedy Twoim zabezpieczeniem jest próg ochronny poniżej. Albo czekaj: jeśli trend się odwróci, dam znać, i dopiero potem przyjdzie nowy sygnał kupna.`;
+    if (m.falling) { head = 'Nie kupuj teraz'; tone = 'sell';
+      text = `${dip} Trend 20-dniowy formalnie jeszcze trwa, ale wchodzenie w trakcie spadku to ryzyko. Poczekaj, aż kurs odbije (dzień na plusie). Jeśli dzień zamknie się poniżej ${esc(usd(w.sellBelow))}, trend się odwróci, a wtedy czekamy na nowy sygnał kupna.`; }
+    else { head = 'Trend trwa, możesz wrócić'; tone = 'buy';
+      text = `Nie masz ETH, a trend wzrostowy trwa od ${esc(since)}. Możesz dołączyć po ok. ${esc(usd(p))}. Zabezpieczeniem będzie próg ochronny ${esc(usd(w.sellBelow))} (${esc(pct(-toSell))} niżej).`; }
   } else if (mine === true) {
     head = 'Sprzedaj ETH'; tone = 'sell';
-    text = `Strategia wyszła z rynku ${esc(since)}, a Ty nadal masz ETH. Zgodnie z zasadą sprzedaj i czekaj z gotówką, aż dzienne zamknięcie przebije próg kupna.`;
+    text = `Trend spadkowy od ${esc(since)}, a Ty nadal masz ETH. Zgodnie z zasadą sprzedaj i czekaj z gotówką na sygnał kupna.`;
   } else {
     head = 'Czekaj na sygnał kupna'; tone = 'hold';
-    text = `Trend spadkowy od ${esc(since)}. Czekaj z gotówką, aż dzienne zamknięcie przebije próg kupna. Dam znać powiadomieniem.`;
+    text = `Trend spadkowy od ${esc(since)}. Sygnał kupna przyjdzie, gdy dzień zamknie się powyżej ${esc(usd(w.buyAbove))}${toBuy > 0 ? `, czyli ${esc(pct(toBuy))} wyżej niż teraz` : ''}. Dam znać powiadomieniem.`;
   }
+  const chip = (label, x, txt) => `<span class="chip ${x > 0 ? 'up' : x < 0 ? 'dn' : ''}">${label}: <b>${txt ?? esc(pct(x))} ${x > 0 ? '↑' : x < 0 ? '↓' : '→'}</b></span>`;
   const btn = (val, label) => `<button type="button" data-mine="${val}" class="${mine === val ? 'on' : ''}">${label}</button>`;
   $('swing').innerHTML = `<p class="muted">Krótki termin: kilka do kilkunastu dni</p>
     <div class="seg" role="group" aria-label="Czy masz teraz ETH">${btn(true, 'Mam ETH')}${btn(false, 'Nie mam ETH')}</div>
     <h2 class="${tone}">${head}</h2>
+    <div class="chips">${chip('24 h', m.ch24)}${chip('3 dni', m.ch3)}${chip('Trend 20 dni', w.inPos ? 1 : -1, w.inPos ? 'wzrostowy' : 'spadkowy')}</div>
     <p>${text}</p>
-    <div class="lv"><div class="${!w.inPos && near(w.buyAbove) ? 'hit' : ''}"><b>${esc(usd(w.buyAbove))}</b><span>${w.inPos ? 'próg kupna (teraz kurs jest nad nim, trend trwa)' : 'kup, gdy dzień zamknie się powyżej'}</span></div>
-    <div class="${w.inPos && near(w.sellBelow) ? 'hit' : ''}"><b>${esc(usd(w.sellBelow))}</b><span>${w.inPos ? 'próg ochronny: sprzedaj, jeśli dzień zamknie się poniżej (rośnie razem z kursem)' : 'poziom wyjścia z rynku'}</span></div></div>
-    <p class="muted">Dzień na giełdzie zamyka się o 1:00 w nocy czasu polskiego. Liczy się cena zamknięcia, nie chwilowy skok w ciągu dnia. Koszt: ${esc(v.name)}, ok. ${(v.fee * 100).toFixed(2).replace('.', ',')}% za transakcję.</p>
+    <svg id="swchart" class="swchart" role="img" aria-label="Kurs z ostatnich 45 dni ze średnią i progami"></svg>
+    <p class="fine" style="margin:0 0 8px">Czarna linia: kurs z 45 dni. Szara: średnia z 20 dni. Zielone tło: trend wzrostowy. Przerywane: dzisiejsze progi kupna i ochronny.</p>
+    <div class="lv"><div class="${!w.inPos && near(w.buyAbove) ? 'hit' : ''}"><b>${esc(usd(w.buyAbove))}</b><span>${w.inPos ? 'próg kupna (kurs jest nad nim)' : 'sygnał kupna, gdy dzień zamknie się powyżej'}</span></div>
+    <div class="${w.inPos && near(w.sellBelow) ? 'hit' : ''}"><b>${esc(usd(w.sellBelow))}</b><span>${w.inPos ? `próg ochronny, ${esc(pct(-toSell))} od ceny: sprzedaj, jeśli dzień zamknie się poniżej` : 'poziom wyjścia z rynku'}</span></div></div>
+    <p class="muted">Dzień na giełdzie zamyka się o 1:00 w nocy czasu polskiego. Strategia patrzy na zamknięcia dni, nie na wahania godzinowe, bo te na ETH najczęściej są szumem. Koszt: ${esc(v.name)}, ok. ${(v.fee * 100).toFixed(2).replace('.', ',')}% za transakcję.</p>
     ${b ? `<p class="alloc">Na historii od 2018: ${esc(pct(b.cagr, 0))} rocznie (kup i trzymaj: ${esc(pct(b.hodlCagr, 0))}).</p>` : ''}`;
+  drawSwingChart();
 }
+
+function drawSwingChart() {
+  const svg = $('swchart'); if (!svg) return;
+  const W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
+  const w = S.sw, closes = S.candles.map(c => c.c), ma = sma(closes, 20);
+  const k = 45, cs = S.candles.slice(-k), ms = ma.slice(-k);
+  const vals = [...cs.map(c => c.c), ...ms.filter(Boolean), w.buyAbove, w.sellBelow];
+  const lo = Math.min(...vals) * 0.99, hi = Math.max(...vals) * 1.01;
+  const L = 44, X = i => L + (i / (k - 1)) * (W - L - 8), Y = v => 6 + (1 - (v - lo) / (hi - lo)) * (H - 24);
+  const path = arr => arr.map((v, i) => v == null ? '' : `${i && arr[i - 1] != null ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join('');
+  const hl = (v, col, label) => `<line x1="${L}" x2="${W - 8}" y1="${Y(v)}" y2="${Y(v)}" stroke="${col}" stroke-dasharray="4 4"/><text x="${L - 4}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="${col}">${esc(label)}</text>`;
+  // tło: zielone, gdy strategia była w rynku
+  let bg = '', inP = false, st = 0;
+  for (let i = 20; i < S.candles.length; i++) {
+    const was = inP;
+    if (!inP && closes[i] > ma[i] * (1 + w.band)) inP = true; else if (inP && closes[i] < ma[i] * (1 - w.band)) inP = false;
+    const j = i - (S.candles.length - k);
+    if (j >= 0 && inP !== was) { if (was) bg += `<rect x="${X(Math.max(0, st))}" y="0" width="${X(j) - X(Math.max(0, st))}" height="${H - 18}" fill="var(--buy)" opacity=".1"/>`; st = j; }
+    if (j < 0 && inP !== was) st = j;
+  }
+  if (inP) bg += `<rect x="${X(Math.max(0, st))}" y="0" width="${X(k - 1) - X(Math.max(0, st))}" height="${H - 18}" fill="var(--buy)" opacity=".1"/>`;
+  const d0 = new Date(cs[0].t).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = bg + hl(w.buyAbove, 'var(--buy)', 'kup') + hl(w.sellBelow, 'var(--sell)', 'próg') +
+    `<path d="${path(ms)}" fill="none" stroke="var(--mut)" stroke-width="1.5"/>` +
+    `<path d="${path(cs.map(c => c.c))}" fill="none" stroke="var(--ink)" stroke-width="2.5"/>` +
+    `<circle cx="${X(k - 1)}" cy="${Y(cs.at(-1).c)}" r="5" fill="var(--acc)"/>` +
+    `<text x="${L}" y="${H - 4}" font-size="11" fill="var(--mut)">${esc(d0)}</text><text x="${W - 8}" y="${H - 4}" text-anchor="end" font-size="11" fill="var(--mut)">dziś</text>`;
+}
+
 function renderSwingBt() {
   const b = S.swbt, v = venue(S.settings.venue);
   $('venueNote').textContent = `${v.note}. Razem ok. ${(v.fee * 100).toFixed(2).replace('.', ',')}% za każde kupno i każdą sprzedaż.`;
@@ -335,7 +389,7 @@ $('events').addEventListener('click', e => {
   store.set(K.ev, store.get(K.ev, []).filter(x => x.id !== id));
   compute();
 });
-const ro = new ResizeObserver(() => drawChart());
+const ro = new ResizeObserver(() => { drawChart(); drawSwingChart(); });
 ro.observe($('chart'));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(false); });
 
