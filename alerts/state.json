@@ -2,10 +2,11 @@
  "sent": {
   "test-1797768506083": 1797768506228,
   "weekly-2026-12-21": 1797839467350,
-  "trough-177-2026-12-25": 1797899495002
+  "trough-177-2026-12-25": 1797899495002,
+  "sig-2026-12-25-Dokupuj stopniowo": 1798159056474
  },
  "prev": {
-  "label": "Kupuj",
+  "label": "Dokupuj stopniowo",
   "swIn": true
  }
 }
