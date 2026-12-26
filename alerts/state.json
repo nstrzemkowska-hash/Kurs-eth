@@ -7,6 +7,7 @@
  },
  "prev": {
   "label": "Dokupuj stopniowo",
-  "swIn": true
+  "swIn": true,
+  "t50": false
  }
 }
