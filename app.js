@@ -1,4 +1,4 @@
-import { analyze, backtest, alertsFor, pct, usd, plTime, sma, HALVINGS, DAY, LABELS, VENUES, venue, swingState, swingBacktest, swingAlerts } from './analysis.js';
+import { analyze, backtest, alertsFor, pct, usd, plTime, sma, HALVINGS, DAY, LABELS, VENUES, venue, swingState, swingBacktest, swingAlerts, trend50State, trend50Backtest, trend50Alerts } from './analysis.js';
 import { fetchDaily, fetchHourly, fetchTicker, fetchUsdPln } from './data.js';
 import { macroEvents, SOURCES } from './events.js';
 
@@ -14,7 +14,7 @@ const K = { candles: 'eth.candles.v1', ev: 'eth.events.v1', set: 'eth.settings.v
 const S = {
   candles: (store.get(K.candles, [])).map(([t, o, h, l, c]) => ({ t, o, h, l, c })),
   hourly: [], ticker: null, pln: null, a: null, bt: null, range: 365, source: '',
-  settings: Object.assign({ ntfy: 'eth-eaf8651563', mine: null, venue: 'revx', aSwing: true, aSig: true, aCyc: true, aEv: true, aMove: true, hEth: '0', hUsd: '1000' }, store.get(K.set, {})),
+  settings: Object.assign({ ntfy: 'eth-eaf8651563', mine: null, venue: 'revx', aSwing: true, aT50: true, aSig: true, aCyc: true, aEv: true, aMove: true, hEth: '0', hUsd: '1000' }, store.get(K.set, {})),
 };
 
 const allEvents = () => [...macroEvents(), ...store.get(K.ev, []).map(e => ({ ...e, impact: 2, kind: 'Własne', desc: 'Twoje wydarzenie.', own: true }))]
@@ -53,6 +53,8 @@ function compute() {
   if (!S.bt || S.bt.to < S.candles.at(-1).t - DAY) S.bt = backtest(S.candles);
   const fee = venue(S.settings.venue).fee;
   S.sw = swingState(S.candles, fee);
+  S.t50 = trend50State(S.candles);
+  if (!S.t50bt || S.t50bt.fee !== fee || S.t50bt.n !== S.candles.length) S.t50bt = Object.assign(trend50Backtest(S.candles, fee), { fee, n: S.candles.length });
   if (!S.swbt || S.swbt.fee !== fee || S.swbt.n !== S.candles.length) S.swbt = Object.assign(swingBacktest(S.candles, fee), { n: S.candles.length });
   render();
   checkAlerts();
@@ -85,6 +87,7 @@ function render() {
   if (s && s.strength > 0.25 && Math.min(s.toPeak, s.toTrough) <= 3) warn.push(`<div class="warn"><b>${s.toTrough <= 3 ? 'Możliwy cykliczny dołek' : 'Możliwy cykliczny szczyt'}</b>Cykl ${s.period}-dniowy: ${s.toTrough <= 3 ? `dołek za ok. ${s.toTrough} dni, potem zwykle wzrost.` : `szczyt za ok. ${s.toPeak} dni, potem zwykle spadek.`}</div>`);
   $('warn').innerHTML = warn.join('');
   renderSwing();
+  renderT50();
   drawChart();
   renderCycles(); renderEvents(); renderPortfolio(); renderSwingBt(); renderLog();
 }
@@ -140,6 +143,22 @@ function renderSwing() {
     <p class="muted">Dzień na giełdzie zamyka się o 1:00 w nocy czasu polskiego. Strategia patrzy na zamknięcia dni, nie na wahania godzinowe, bo te na ETH najczęściej są szumem. Koszt: ${esc(v.name)}, ok. ${(v.fee * 100).toFixed(2).replace('.', ',')}% za transakcję.</p>
     ${b ? `<p class="alloc">Na historii od 2018: ${esc(pct(b.cagr, 0))} rocznie (kup i trzymaj: ${esc(pct(b.hodlCagr, 0))}).</p>` : ''}`;
   drawSwingChart();
+}
+
+function renderT50() {
+  const t = S.t50, b = S.t50bt, p = S.a.price, mine = S.settings.mine;
+  const since = new Date(t.since).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
+  const now = p > t.level; // gdyby dzień zamknął się teraz
+  const flip = now !== t.above;
+  let todo;
+  if (t.above) todo = mine === false ? 'Według tej zasady powinnaś mieć ETH.' : 'Trzymaj ETH.';
+  else todo = mine === true ? 'Według tej zasady sprzedaj ETH i czekaj w gotówce.' : 'Czekaj w gotówce.';
+  $('t50').innerHTML = `<p class="muted">Trend 50 dni: prostsza zasada, kilka tygodni na transakcję</p>
+    <h2 class="${t.above ? 'buy' : 'sell'}">Kurs ${t.above ? 'nad' : 'pod'} średnią</h2>
+    <p>Od ${esc(since)} (${t.days} ${t.days === 1 ? 'dzień' : 'dni'}) zamknięcia dni są ${t.above ? 'powyżej' : 'poniżej'} średniej z 50 dni. ${todo}</p>
+    <div class="lv"><div><b>${esc(usd(t.ma))}</b><span>średnia z 50 dni (wczoraj)</span></div>
+    <div class="${flip ? 'hit' : ''}"><b>${esc(usd(t.level))}</b><span>dziś granica: zamknięcie ${t.above ? 'poniżej da sygnał sprzedaży' : 'powyżej da sygnał kupna'}${flip ? `. Teraz kurs jest ${now ? 'nad' : 'pod'} nią!` : ''}</span></div></div>
+    <p class="muted">Zasada: jeśli dzień zamknie się nad średnią z 50 dni, następnego dnia masz ETH. Jeśli pod, następnego dnia masz gotówkę. Na historii od ${esc(fmtD(b.from))} ze 100 zł zrobiło się ${Math.round(b.final)} zł (${esc(pct(b.cagr, 0))} rocznie, kup i trzymaj: ${Math.round(b.hodl)} zł). Najgorszy spadek po drodze ${esc(pct(b.mdd, 0))}.</p>`;
 }
 
 function drawSwingChart() {
@@ -295,9 +314,9 @@ async function checkAlerts() {
   const a = S.a, prev = store.get(K.prev, {});
   const sent = store.get(K.sent, {});
   const st = S.settings;
-  const list = [...swingAlerts(S.sw, a.price, venue(st.venue).fee, prev.swIn, st.mine), ...alertsFor(a, Date.now(), prev)].filter(x =>
-    !sent[x.key] && (x.key.startsWith('sw') ? st.aSwing : x.key.startsWith('sig') ? st.aSig : /^(trough|peak)/.test(x.key) ? st.aCyc : x.key.startsWith('ev') ? st.aEv : st.aMove));
-  store.set(K.prev, { label: a.label, score: a.score, swIn: S.sw.inPos });
+  const list = [...swingAlerts(S.sw, a.price, venue(st.venue).fee, prev.swIn, st.mine), ...trend50Alerts(S.t50, prev.t50, st.mine), ...alertsFor(a, Date.now(), prev)].filter(x =>
+    !sent[x.key] && (x.key.startsWith('t50') ? st.aT50 : x.key.startsWith('sw') ? st.aSwing : x.key.startsWith('sig') ? st.aSig : /^(trough|peak)/.test(x.key) ? st.aCyc : x.key.startsWith('ev') ? st.aEv : st.aMove));
+  store.set(K.prev, { label: a.label, score: a.score, swIn: S.sw.inPos, t50: S.t50.above });
   if (!prev.label) return; // pierwsze uruchomienie: tylko zapamiętaj stan
   for (const x of list) {
     sent[x.key] = Date.now();
@@ -355,7 +374,7 @@ $('swing').addEventListener('click', e => {
 $('venue').innerHTML = VENUES.map(v => `<option value="${v.key}">${esc(v.name)}</option>`).join('');
 $('venue').value = S.settings.venue;
 $('venue').addEventListener('change', () => { S.settings.venue = $('venue').value; saveSet(); if (S.a) compute(); });
-for (const id of ['aSwing', 'aSig', 'aCyc', 'aEv', 'aMove']) {
+for (const id of ['aSwing', 'aT50', 'aSig', 'aCyc', 'aEv', 'aMove']) {
   $(id).checked = S.settings[id];
   $(id).addEventListener('change', () => { S.settings[id] = $(id).checked; saveSet(); });
 }

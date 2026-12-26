@@ -485,3 +485,40 @@ export function swingAlerts(sw, price, fee, prevIn, mine = null) {
     body: `ETH ${usd(price)}, próg ${usd(lvl)}. Jeśli dzień (o 1:00 w nocy) zamknie się ${sw.inPos ? 'poniżej, będzie sygnał sprzedaży' : 'powyżej, będzie sygnał kupna'}.` });
   return out;
 }
+
+// ---------- Trend 50 dni ----------
+// Zamknięcie ostatniego pełnego dnia vs prosta średnia z 50 zamknięć (z tym dniem włącznie).
+// Zmiana obowiązuje od następnego dnia. Bez marginesu.
+export function trend50State(candles, now = Date.now()) {
+  const n = 50, done = candles.filter(c => c.t + DAY <= now), closes = done.map(c => c.c), m = sma(closes, n);
+  let i = closes.length - 1;
+  const above = closes[i] > m[i];
+  let j = i; while (j > n && (closes[j - 1] > m[j - 1]) === above) j--;
+  const sum49 = closes.slice(-(n - 1)).reduce((a, b) => a + b, 0);
+  return { above, ma: m[i], lastClose: closes[i], lastT: done[i].t, since: done[j].t + DAY, sinceClose: closes[j],
+    level: sum49 / (n - 1), // zamknięcie dziś powyżej tej ceny = kurs nad średnią
+    days: Math.round((done[i].t - done[j].t) / DAY) + 1 };
+}
+
+export function trend50Backtest(candles, fee = 0.0009, start = 100) {
+  const n = 50, c = candles.map(x => x.c), m = sma(c, n), i0 = 200;
+  let cash = start, eth = 0, peak = start, mdd = 0, trades = 0;
+  for (let i = i0; i < c.length; i++) {
+    const want = c[i - 1] > m[i - 1]; // sygnał z wczoraj, transakcja dziś
+    if (want && !eth) { eth = (cash * (1 - fee)) / c[i - 1]; cash = 0; trades++; }
+    else if (!want && eth) { cash = eth * c[i - 1] * (1 - fee); eth = 0; trades++; }
+    const v = cash + eth * c[i]; peak = Math.max(peak, v); mdd = Math.min(mdd, v / peak - 1);
+  }
+  const final = cash + eth * c.at(-1), yrs = (candles.at(-1).t - candles[i0].t) / (365.25 * DAY);
+  return { final, cagr: (final / start) ** (1 / yrs) - 1, mdd, trades, hodl: (start / c[i0]) * c.at(-1), from: candles[i0].t };
+}
+
+export function trend50Alerts(t, prevAbove, mine = null) {
+  if (prevAbove == null || prevAbove === t.above) return [];
+  const d = new Date(t.lastT).toISOString().slice(0, 10);
+  return [t.above
+    ? { key: `t50u-${d}`, prio: 4, tags: 'arrow_upper_right', title: 'Trend 50 dni: kurs NAD średnią',
+        body: `Zamknięcie ${usd(t.lastClose)} powyżej średniej z 50 dni (${usd(t.ma)}). ${mine === true ? 'Masz ETH: trzymaj.' : 'Sygnał kupna według trendu 50-dniowego.'}` }
+    : { key: `t50d-${d}`, prio: 4, tags: 'arrow_lower_right', title: 'Trend 50 dni: kurs POD średnią',
+        body: `Zamknięcie ${usd(t.lastClose)} poniżej średniej z 50 dni (${usd(t.ma)}). ${mine === false ? 'Nie masz ETH: czekaj.' : 'Sygnał sprzedaży według trendu 50-dniowego.'}` }];
+}

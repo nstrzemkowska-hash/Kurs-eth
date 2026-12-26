@@ -2,7 +2,7 @@
 // Uruchamiany co 30 minut przez GitHub Actions (.github/workflows/alerts.yml).
 // Wymaga zmiennej NTFY_TOPIC (sekret repozytorium). Stan (wysłane klucze) w alerts/state.json.
 import { readFile, writeFile } from 'node:fs/promises';
-import { analyze, alertsFor, usd, swingState, swingAlerts, venue } from '../analysis.js';
+import { analyze, alertsFor, usd, swingState, swingAlerts, venue, trend50State, trend50Alerts } from '../analysis.js';
 import { fetchDaily, fetchTicker } from '../data.js';
 import { macroEvents } from '../events.js';
 
@@ -23,8 +23,9 @@ const sw = swingState(candles, fee);
 // Czy użytkowniczka ma teraz ETH (alerts/position.json: {"mam_eth": true|false}); brak pliku = komunikaty dla obu przypadków.
 const pos = JSON.parse(await readFile(new URL('./position.json', import.meta.url), 'utf8').catch(() => '{}'));
 const mine = typeof pos.mam_eth === 'boolean' ? pos.mam_eth : null;
-const list = [...swingAlerts(sw, a.price, fee, state.prev?.swIn, mine), ...alertsFor(a, Date.now(), state.prev || {})].filter(x => !state.sent[x.key]);
-console.log(`${source}: ${usd(a.price)}, sygnał ${a.label} (${a.score}), krótki termin: ${sw.inPos ? 'w ETH' : 'poza rynkiem'} (kup > ${usd(sw.buyAbove)}, sprzedaj < ${usd(sw.sellBelow)}), alertów: ${list.length}`);
+const t50 = trend50State(candles);
+const list = [...swingAlerts(sw, a.price, fee, state.prev?.swIn, mine), ...trend50Alerts(t50, state.prev?.t50, mine), ...alertsFor(a, Date.now(), state.prev || {})].filter(x => !state.sent[x.key]);
+console.log(`${source}: ${usd(a.price)}, sygnał ${a.label} (${a.score}), krótki termin: ${sw.inPos ? 'w ETH' : 'poza rynkiem'} (kup > ${usd(sw.buyAbove)}, sprzedaj < ${usd(sw.sellBelow)}), trend 50: ${t50.above ? 'nad' : 'pod'} średnią ${usd(t50.ma)}, alertów: ${list.length}`);
 
 // Raz w tygodniu (poniedziałek rano) krótkie podsumowanie.
 const now = new Date();
@@ -48,5 +49,5 @@ for (const x of list) {
   state.sent[x.key] = Date.now();
 }
 for (const k in state.sent) if (Date.now() - state.sent[k] > 60 * 864e5) delete state.sent[k];
-state.prev = { label: a.label, swIn: sw.inPos }; // tylko etykieta, by nie zapisywać stanu co 30 min
+state.prev = { label: a.label, swIn: sw.inPos, t50: t50.above }; // tylko etykieta, by nie zapisywać stanu co 30 min
 if (!dry) await writeFile(statePath, JSON.stringify(state, null, 1) + '\n');
